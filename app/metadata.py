@@ -162,19 +162,29 @@ def _comfy(raw, result):
         for node in graph.values():
             if isinstance(node, dict) and "CLIPTextEncode" in str(node.get("class_type", "")):
                 _add_unique(positive, _node_text(graph, node, set()))
+    loras, inputs_used = [], []
     for node in graph.values():
         if not isinstance(node, dict):
             continue
         inputs = node.get("inputs", {})
-        for key, label in (("ckpt_name", "Model"), ("unet_name", "Model"), ("lora_name", "LoRA")):
+        for key in ("ckpt_name", "unet_name"):
             if isinstance(inputs.get(key), str):
-                existing = result["settings"].get(label)
-                if existing and label == "LoRA" and inputs[key] not in existing:
-                    result["settings"][label] = existing + ", " + inputs[key]
-                else:
-                    result["settings"].setdefault(label, inputs[key])
+                result["settings"].setdefault("Model", inputs[key])
+        if isinstance(inputs.get("lora_name"), str):
+            strength = inputs.get("strength_model", inputs.get("strength"))
+            _add_unique(loras, [_lora(inputs["lora_name"], strength)])
+        for value in inputs.values():  # rgthree Power Lora Loader: {"on": true, "lora": ..., "strength": ...}
+            if isinstance(value, dict) and isinstance(value.get("lora"), str) and value.get("on", True):
+                _add_unique(loras, [_lora(value["lora"], value.get("strength"))])
+        if node.get("class_type") == "LoadImage" and isinstance(inputs.get("image"), str):
+            _add_unique(inputs_used, [inputs["image"]])
         if isinstance(inputs.get("width"), int) and isinstance(inputs.get("height"), int):
             result["settings"].setdefault("Size", f"{inputs['width']}x{inputs['height']}")
+    if loras:
+        result["settings"]["LoRA"] = ", ".join(loras)
+    if inputs_used:
+        result["settings"]["Input image"] = ", ".join(inputs_used)
+    negative = [text for text in negative if text not in positive]  # a zeroed-out positive is no negative
     result["prompt"] = "\n\n".join(positive)
     result["negative"] = "\n\n".join(negative)
     return bool(positive or negative or result["settings"])
@@ -192,8 +202,15 @@ def _comfy_text(graph, link, seen=None):
     return _node_text(graph, node, seen if seen is not None else set()) if node else []
 
 
+def _lora(name, strength):
+    name = name.rsplit("/", 1)[-1].rsplit("\\", 1)[-1]
+    if name.endswith(".safetensors"):
+        name = name[: -len(".safetensors")]
+    return f"{name} ({strength:g})" if isinstance(strength, (int, float)) else name
+
+
 def _node_text(graph, node, seen):
-    if id(node) in seen or len(seen) > 50:
+    if id(node) in seen or len(seen) > 50 or node.get("class_type") == "ConditioningZeroOut":
         return []
     seen.add(id(node))
     inputs = node.get("inputs", {})
