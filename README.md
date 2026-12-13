@@ -69,6 +69,8 @@ thumbnails go in `./data`.
   folder to clear the cache; it is rebuilt as needed. A changed file gets a new thumbnail automatically.
 - Each added folder's subfolders appear as a tree in the menu (expand with the arrow, a double-click, or
   → / ←). Selecting a folder shows only the images directly inside it, not those in its subfolders.
+- Folders named with a leading date (`2026-12-11`, `20261211`) are listed first, newest first; the
+  button at the top of the tree reverses them. Other folders follow A–Z.
 - Press the refresh button in the toolbar to pick up new images in the current folder.
 - Supported files: PNG, JPEG, WebP, GIF, BMP.
 

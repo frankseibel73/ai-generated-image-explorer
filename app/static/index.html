@@ -22,6 +22,7 @@
   <symbol id="i-down" viewBox="0 0 24 24"><path d="M6 9l6 6 6-6"/></symbol>
   <symbol id="i-trash" viewBox="0 0 24 24"><path d="M4 7h16M10 11v6M14 11v6M6 7l1 13h10l1-13M9 7V4h6v3"/></symbol>
   <symbol id="i-download" viewBox="0 0 24 24"><path d="M12 3v12M7 10l5 5 5-5M5 21h14"/></symbol>
+  <symbol id="i-sort" viewBox="0 0 24 24"><path d="M7 4v16M3 16l4 4 4-4M17 20V4M13 8l4-4 4 4"/></symbol>
 </svg>
 
 <div class="app" id="app">
@@ -31,6 +32,12 @@
         <svg><use href="#i-collapse"/></svg>
       </button>
       <span class="brand">Image Explorer</span>
+    </div>
+    <div class="tree-tools">
+      <span>Folders</span>
+      <button type="button" class="tree-sort" id="treeSort" title="Reverse the order of dated folders">
+        <svg><use href="#i-sort"/></svg><span id="treeSortLabel">Newest first</span>
+      </button>
     </div>
     <nav class="folder-list" id="folderList" role="tree" aria-label="Folders"></nav>
     <div class="sidebar-foot">

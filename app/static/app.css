@@ -65,6 +65,17 @@ button.primary:hover { filter: brightness(1.1); }
 .nav-item.active svg { color: var(--accent); }
 .nav-item .label { overflow: hidden; text-overflow: ellipsis; }
 .nav-item.missing .label { text-decoration: line-through; opacity: 0.6; }
+.tree-tools {
+  display: flex; align-items: center; justify-content: space-between; padding: 6px 10px 2px 18px;
+  color: var(--muted); font-size: 12px; text-transform: uppercase; letter-spacing: 0.06em;
+}
+.tree-sort {
+  display: inline-flex; align-items: center; gap: 5px; padding: 3px 7px; border: 0; border-radius: 6px;
+  background: none; color: var(--muted); cursor: pointer; font-size: 12px; text-transform: none; letter-spacing: 0;
+}
+.tree-sort svg { width: 14px; height: 14px; }
+.tree-sort:hover { background: var(--hover); color: var(--text); }
+
 .tree-row {
   display: flex; align-items: center; margin-bottom: 1px; border-radius: var(--radius);
   padding-left: calc(var(--depth) * 14px);

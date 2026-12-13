@@ -10,6 +10,7 @@ const state = {
   expanded: new Set(JSON.parse(localStorage.getItem("expanded") || "[]")),
   children: new Map(), // tree node key -> [{name, sub, hasChildren}] once loaded
   loading: new Set(),
+  treeSort: localStorage.getItem("treeSort") === "oldest" ? "oldest" : "newest",
   images: [],         // sorted list currently shown
   tiles: [],           // DOM tiles, same order as images
   index: -1,           // image open in the viewer
@@ -111,9 +112,32 @@ function renderNode(html, folder, sub, name, depth, hasChildren) {
     html.push(`<div class="tree-note" style="--depth:${depth + 1}">Loading…</div>`);
     loadChildren(folder.id, sub);
   } else {
-    for (const dir of kids) renderNode(html, folder, dir.sub, dir.name, depth + 1, dir.hasChildren);
+    for (const dir of sortDirs(kids)) renderNode(html, folder, dir.sub, dir.name, depth + 1, dir.hasChildren);
   }
 }
+
+// Folders named with a leading date (2026-12-11, 20261211, 2026_12_11 ...) come first, newest first
+// unless reversed; all other folders follow A–Z.
+const DATED = /^\d{4}[-_.]?\d{2}[-_.]?\d{2}/;
+function sortDirs(dirs) {
+  const byName = (a, b) => a.name.localeCompare(b.name, undefined, { numeric: true, sensitivity: "base" });
+  const dateKey = (d) => d.name.match(DATED)[0].replace(/\D/g, ""); // 2026-12-11 and 20261211 compare alike
+  const dated = dirs.filter((d) => DATED.test(d.name))
+    .sort((a, b) => dateKey(a).localeCompare(dateKey(b)) || byName(a, b));
+  if (state.treeSort === "newest") dated.reverse();
+  return [...dated, ...dirs.filter((d) => !DATED.test(d.name)).sort(byName)];
+}
+
+function renderTreeSort() {
+  $("treeSortLabel").textContent = state.treeSort === "newest" ? "Newest first" : "Oldest first";
+}
+
+$("treeSort").addEventListener("click", () => {
+  state.treeSort = state.treeSort === "newest" ? "oldest" : "newest";
+  localStorage.setItem("treeSort", state.treeSort);
+  renderTreeSort();
+  renderFolderList();
+});
 
 async function loadChildren(folderId, sub) {
   const key = nodeKey(folderId, sub);
@@ -608,6 +632,7 @@ document.addEventListener("keydown", (e) => {
 
 (async function init() {
   setCollapsed(!!localStorage.getItem("collapsed"));
+  renderTreeSort();
   $("sort").value = state.sort;
   $("thumbSize").value = state.thumbWidth;
   try {
