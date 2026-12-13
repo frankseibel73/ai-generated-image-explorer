@@ -10,7 +10,7 @@ const state = {
   expanded: new Set(JSON.parse(localStorage.getItem("expanded") || "[]")),
   children: new Map(), // tree node key -> [{name, sub, hasChildren}] once loaded
   loading: new Set(),
-  treeSort: localStorage.getItem("treeSort") === "oldest" ? "oldest" : "newest",
+  treeSort: localStorage.getItem("treeSort") === "desc" ? "desc" : "asc",
   images: [],         // sorted list currently shown
   tiles: [],           // DOM tiles, same order as images
   index: -1,           // image open in the viewer
@@ -116,24 +116,18 @@ function renderNode(html, folder, sub, name, depth, hasChildren) {
   }
 }
 
-// Folders named with a leading date (2026-12-11, 20261211, 2026_12_11 ...) come first, newest first
-// unless reversed; all other folders follow A–Z.
-const DATED = /^\d{4}[-_.]?\d{2}[-_.]?\d{2}/;
+// Subfolders sort by name, A–Z or Z–A (numbers compare as numbers, case is ignored).
 function sortDirs(dirs) {
-  const byName = (a, b) => a.name.localeCompare(b.name, undefined, { numeric: true, sensitivity: "base" });
-  const dateKey = (d) => d.name.match(DATED)[0].replace(/\D/g, ""); // 2026-12-11 and 20261211 compare alike
-  const dated = dirs.filter((d) => DATED.test(d.name))
-    .sort((a, b) => dateKey(a).localeCompare(dateKey(b)) || byName(a, b));
-  if (state.treeSort === "newest") dated.reverse();
-  return [...dated, ...dirs.filter((d) => !DATED.test(d.name)).sort(byName)];
+  const sorted = dirs.slice().sort((a, b) => a.name.localeCompare(b.name, undefined, { numeric: true, sensitivity: "base" }));
+  return state.treeSort === "desc" ? sorted.reverse() : sorted;
 }
 
 function renderTreeSort() {
-  $("treeSortLabel").textContent = state.treeSort === "newest" ? "Newest first" : "Oldest first";
+  $("treeSortLabel").textContent = state.treeSort === "desc" ? "Z–A" : "A–Z";
 }
 
 $("treeSort").addEventListener("click", () => {
-  state.treeSort = state.treeSort === "newest" ? "oldest" : "newest";
+  state.treeSort = state.treeSort === "desc" ? "asc" : "desc";
   localStorage.setItem("treeSort", state.treeSort);
   renderTreeSort();
   renderFolderList();
