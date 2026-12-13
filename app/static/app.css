@@ -65,6 +65,38 @@ button.primary:hover { filter: brightness(1.1); }
 .nav-item.active svg { color: var(--accent); }
 .nav-item .label { overflow: hidden; text-overflow: ellipsis; }
 .nav-item.missing .label { text-decoration: line-through; opacity: 0.6; }
+.tree-row {
+  display: flex; align-items: center; margin-bottom: 1px; border-radius: var(--radius);
+  padding-left: calc(var(--depth) * 14px);
+}
+.tree-row:hover { background: var(--hover); }
+.tree-row.active { background: var(--accent-dim); }
+.tree-row .caret {
+  flex: none; width: 22px; height: 30px; display: grid; place-items: center; padding: 0;
+  border: 0; background: none; color: var(--muted); cursor: pointer;
+}
+.tree-row .caret:disabled { cursor: default; }
+.tree-row .caret svg { width: 14px; height: 14px; transition: transform 0.15s ease; }
+.tree-row .caret.open svg { transform: rotate(90deg); }
+.tree-row .caret:hover:not(:disabled) { color: var(--text); }
+.tree-row .node {
+  flex: 1; min-width: 0; display: flex; align-items: center; gap: 8px; height: 30px; padding: 0 8px 0 2px;
+  border: 0; border-radius: var(--radius); background: none; color: var(--muted); text-align: left; cursor: pointer;
+}
+.tree-row .node svg { width: 17px; height: 17px; }
+.tree-row:hover .node, .tree-row.active .node { color: var(--text); }
+.tree-row.active .node svg { color: var(--accent); }
+.tree-row .label { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.tree-row.missing .label { text-decoration: line-through; opacity: 0.6; }
+.tree-note { color: var(--muted); font-size: 12px; padding: 4px 0 4px calc(var(--depth) * 14px + 32px); }
+
+.toolbar h1 .crumb {
+  border: 0; background: none; padding: 2px 4px; margin: 0 -4px; border-radius: 4px;
+  font: inherit; color: var(--muted); cursor: pointer;
+}
+.toolbar h1 .crumb:hover { color: var(--text); background: var(--hover); }
+.toolbar h1 .sep { color: var(--muted); margin: 0 8px; font-weight: 400; }
+
 .folder-list .none { color: var(--muted); padding: 10px; line-height: 1.5; }
 .folder-list .none button { background: none; border: 0; color: var(--accent); cursor: pointer; padding: 0; }
 

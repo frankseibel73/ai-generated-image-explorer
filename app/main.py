@@ -62,13 +62,44 @@ def _folder(folder_id: str) -> Path:
     raise HTTPException(404, "Unknown folder.")
 
 
-def _image(folder_id: str, name: str) -> Path:
-    if not name or name != Path(name).name or name in (".", ".."):
-        raise HTTPException(400, "Invalid file name.")
-    path = _folder(folder_id) / name
+def _inside(folder_id: str, rel: str) -> Path:
+    """`rel` ('a/b/c', '/'-separated, '' for the folder itself) resolved inside an added folder."""
+    root = _folder(folder_id).resolve()
+    parts = [p for p in rel.split("/") if p] if rel else []
+    if any(p in (".", "..") or "\\" in p or ":" in p for p in parts):
+        raise HTTPException(400, "Invalid path.")
+    path = root.joinpath(*parts).resolve() if parts else root
+    if path != root and root not in path.parents:
+        raise HTTPException(400, "Invalid path.")
+    return path
+
+
+def _subfolder(folder_id: str, sub: str) -> Path:
+    path = _inside(folder_id, sub)
+    if not path.is_dir():
+        raise HTTPException(404, "Folder not found.")
+    return path
+
+
+def _image(folder_id: str, rel: str) -> Path:
+    path = _inside(folder_id, rel)
     if path.suffix.lower() not in IMAGE_TYPES or not path.is_file():
         raise HTTPException(404, "Image not found.")
     return path
+
+
+def _subdirs(path: Path):
+    dirs = []
+    try:
+        for entry in os.scandir(path):
+            try:
+                if entry.is_dir() and not entry.name.startswith((".", "$", "@")):
+                    dirs.append(entry)
+            except OSError:
+                continue
+    except OSError:
+        pass
+    return dirs
 
 
 @app.get("/api/config")
@@ -176,9 +207,20 @@ def _dimensions(path: Path, stat):
     return _dims_cache[key]
 
 
+@app.get("/api/folders/{folder_id}/dirs")
+def list_dirs(folder_id: str, sub: str = ""):
+    """Subfolders of `sub` inside an added folder, for the sidebar tree."""
+    path = _subfolder(folder_id, sub)
+    dirs = []
+    for entry in _subdirs(path):
+        dirs.append({"name": entry.name, "sub": f"{sub}/{entry.name}" if sub else entry.name,
+                     "hasChildren": bool(_subdirs(entry.path))})
+    return sorted(dirs, key=lambda d: d["name"].lower())
+
+
 @app.get("/api/folders/{folder_id}/images")
-def list_images(folder_id: str):
-    folder = _folder(folder_id)
+def list_images(folder_id: str, sub: str = ""):
+    folder = _subfolder(folder_id, sub)
     images = []
     for entry in os.scandir(folder):
         if not entry.is_file() or Path(entry.name).suffix.lower() not in IMAGE_TYPES:
@@ -190,14 +232,14 @@ def list_images(folder_id: str):
     return images
 
 
-@app.get("/api/folders/{folder_id}/image/{name}")
-def get_image(folder_id: str, name: str):
-    return FileResponse(_image(folder_id, name), headers={"Cache-Control": "private, max-age=3600"})
+@app.get("/api/folders/{folder_id}/image/{rel:path}")
+def get_image(folder_id: str, rel: str):
+    return FileResponse(_image(folder_id, rel), headers={"Cache-Control": "private, max-age=3600"})
 
 
-@app.get("/api/folders/{folder_id}/thumb/{name}")
-def get_thumb(folder_id: str, name: str):
-    path = _image(folder_id, name)
+@app.get("/api/folders/{folder_id}/thumb/{rel:path}")
+def get_thumb(folder_id: str, rel: str):
+    path = _image(folder_id, rel)
     stat = path.stat()
     key = hashlib.sha1(f"{path}|{stat.st_mtime_ns}|{stat.st_size}|{THUMB_SIZE}".encode()).hexdigest()
     thumb = THUMBS_DIR / key[:2] / f"{key}.webp"
@@ -220,9 +262,9 @@ def get_thumb(folder_id: str, name: str):
                         headers={"Cache-Control": "private, max-age=31536000, immutable"})
 
 
-@app.get("/api/folders/{folder_id}/meta/{name}")
-def get_meta(folder_id: str, name: str):
-    path = _image(folder_id, name)
+@app.get("/api/folders/{folder_id}/meta/{rel:path}")
+def get_meta(folder_id: str, rel: str):
+    path = _image(folder_id, rel)
     try:
         return metadata.read(path)
     except Exception as e:

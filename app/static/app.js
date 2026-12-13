@@ -6,7 +6,11 @@ const GAP = 8;
 const state = {
   folders: [],
   folderId: localStorage.getItem("folder") || null,
-  images: [],          // sorted list currently shown
+  sub: localStorage.getItem("sub") || "",   // subfolder of the added folder, '/'-separated
+  expanded: new Set(JSON.parse(localStorage.getItem("expanded") || "[]")),
+  children: new Map(), // tree node key -> [{name, sub, hasChildren}] once loaded
+  loading: new Set(),
+  images: [],         // sorted list currently shown
   tiles: [],           // DOM tiles, same order as images
   index: -1,           // image open in the viewer
   sort: localStorage.getItem("sort") || "newest",
@@ -29,9 +33,13 @@ async function api(path, options = {}) {
 }
 
 const enc = encodeURIComponent;
-const imageUrl = (img) => `/api/folders/${enc(state.folderId)}/image/${enc(img.name)}?v=${img.v}`;
-const thumbUrl = (img) => `/api/folders/${enc(state.folderId)}/thumb/${enc(img.name)}?v=${img.v}`;
-const metaUrl = (img) => `/api/folders/${enc(state.folderId)}/meta/${enc(img.name)}?v=${img.v}`;
+const relPath = (img) => (state.sub ? `${state.sub}/` : "") + img.name;
+const encPath = (path) => path.split("/").map(enc).join("/");
+const fileUrl = (kind, img) => `/api/folders/${enc(state.folderId)}/${kind}/${encPath(relPath(img))}?v=${img.v}`;
+const imageUrl = (img) => fileUrl("image", img);
+const thumbUrl = (img) => fileUrl("thumb", img);
+const metaUrl = (img) => fileUrl("meta", img);
+const nodeKey = (folderId, sub) => `${folderId}|${sub}`;
 
 function svg(name) {
   return `<svg><use href="#i-${name}"/></svg>`;
@@ -59,62 +67,167 @@ function setCollapsed(collapsed) {
 
 async function loadFolders() {
   state.folders = await api("/api/folders");
-  renderFolderList();
   if (!state.folders.some((f) => f.id === state.folderId)) {
     state.folderId = state.folders[0]?.id || null;
+    state.sub = "";
   }
-  await selectFolder(state.folderId);
+  renderFolderList();
+  await selectFolder(state.folderId, state.sub);
 }
 
+// The sidebar is a tree: each added folder is a root, subfolders load when a node is expanded.
 function renderFolderList() {
   const list = $("folderList");
   if (!state.folders.length) {
     list.innerHTML = `<div class="none">No folders yet.<br><button type="button" data-open-settings>Add one in Settings</button></div>`;
     return;
   }
-  list.innerHTML = state.folders.map((f) => `
-    <button class="nav-item${f.id === state.folderId ? " active" : ""}${f.exists ? "" : " missing"}"
-            data-id="${f.id}" title="${escapeHtml(f.path)}${f.exists ? "" : " (not found)"}">
-      ${svg("folder")}<span class="label">${escapeHtml(f.name)}</span>
-    </button>`).join("");
+  const html = [];
+  for (const folder of state.folders) {
+    renderNode(html, folder, "", folder.name, 0, folder.exists ? undefined : false);
+  }
+  list.innerHTML = html.join("");
+}
+
+function renderNode(html, folder, sub, name, depth, hasChildren) {
+  const key = nodeKey(folder.id, sub);
+  const kids = state.children.get(key);
+  const expandable = hasChildren !== false && (kids === undefined || kids.length > 0);
+  const open = expandable && state.expanded.has(key);
+  const active = folder.id === state.folderId && sub === state.sub;
+  const title = sub ? `${folder.path}/${sub}` : `${folder.path}${folder.exists ? "" : " (not found)"}`;
+  html.push(`
+    <div class="tree-row${active ? " active" : ""}${!sub && !folder.exists ? " missing" : ""}" role="treeitem"
+         aria-level="${depth + 1}" aria-selected="${active}" ${expandable ? `aria-expanded="${open}"` : ""}
+         data-id="${folder.id}" data-sub="${escapeHtml(sub)}" style="--depth:${depth}">
+      <button class="caret${open ? " open" : ""}" type="button" data-toggle tabindex="-1"
+              ${expandable ? "" : "disabled"} aria-label="${open ? "Collapse" : "Expand"}">${expandable ? svg("next") : ""}</button>
+      <button class="node" type="button" data-select title="${escapeHtml(title)}">
+        ${svg("folder")}<span class="label">${escapeHtml(name)}</span>
+      </button>
+    </div>`);
+  if (!open) return;
+  if (kids === undefined) {
+    html.push(`<div class="tree-note" style="--depth:${depth + 1}">Loading…</div>`);
+    loadChildren(folder.id, sub);
+  } else {
+    for (const dir of kids) renderNode(html, folder, dir.sub, dir.name, depth + 1, dir.hasChildren);
+  }
+}
+
+async function loadChildren(folderId, sub) {
+  const key = nodeKey(folderId, sub);
+  if (state.loading.has(key)) return;
+  state.loading.add(key);
+  try {
+    state.children.set(key, await api(`/api/folders/${enc(folderId)}/dirs?sub=${enc(sub)}`));
+  } catch {
+    state.children.set(key, []);
+  } finally {
+    state.loading.delete(key);
+  }
+  renderFolderList();
+}
+
+function setExpanded(folderId, sub, open) {
+  const key = nodeKey(folderId, sub);
+  if (open) state.expanded.add(key);
+  else state.expanded.delete(key);
+  localStorage.setItem("expanded", JSON.stringify([...state.expanded]));
+  renderFolderList();
+}
+
+function rowOf(el) {
+  const row = el.closest(".tree-row");
+  return row && { id: row.dataset.id, sub: row.dataset.sub, row };
 }
 
 $("folderList").addEventListener("click", (e) => {
   if (e.target.closest("[data-open-settings]")) return openSettings();
-  const item = e.target.closest(".nav-item");
-  if (item && item.dataset.id !== state.folderId) selectFolder(item.dataset.id);
+  const node = rowOf(e.target);
+  if (!node) return;
+  if (e.target.closest("[data-toggle]")) {
+    setExpanded(node.id, node.sub, !state.expanded.has(nodeKey(node.id, node.sub)));
+  } else if (e.target.closest("[data-select]") && (node.id !== state.folderId || node.sub !== state.sub)) {
+    selectFolder(node.id, node.sub);
+  }
+});
+$("folderList").addEventListener("dblclick", (e) => {
+  const node = rowOf(e.target);
+  if (node && e.target.closest("[data-select]") && node.row.hasAttribute("aria-expanded")) {
+    setExpanded(node.id, node.sub, !state.expanded.has(nodeKey(node.id, node.sub)));
+  }
+});
+$("folderList").addEventListener("keydown", (e) => {
+  const node = rowOf(e.target);
+  if (!node || !["ArrowRight", "ArrowLeft"].includes(e.key) || !node.row.hasAttribute("aria-expanded")) return;
+  e.preventDefault();
+  setExpanded(node.id, node.sub, e.key === "ArrowRight");
+  $("folderList").querySelector(`.tree-row[data-id="${node.id}"][data-sub="${CSS.escape(node.sub)}"] [data-select]`)?.focus();
 });
 
 // ---- Grid -----------------------------------------------------------------------------------
 
-async function selectFolder(id) {
+async function selectFolder(id, sub = "") {
   state.folderId = id;
+  state.sub = id ? sub : "";
   localStorage.setItem("folder", id || "");
-  renderFolderList();
+  localStorage.setItem("sub", state.sub);
   const folder = state.folders.find((f) => f.id === id);
-  $("folderTitle").textContent = folder ? folder.name : "No folder selected";
-  $("folderTitle").title = folder ? folder.path : "";
+  if (folder && sub) { // keep the selected node visible in the tree
+    const parts = sub.split("/");
+    for (let i = 0; i < parts.length; i++) state.expanded.add(nodeKey(id, parts.slice(0, i).join("/")));
+    localStorage.setItem("expanded", JSON.stringify([...state.expanded]));
+  }
+  renderFolderList();
+  renderTitle(folder);
   $("imageCount").textContent = "";
   state.images = [];
   renderGrid();
   if (!folder) return showEmpty(`Add a folder of images in <button type="button" data-open-settings>Settings</button> to get started.`);
   showEmpty("Loading…");
   try {
-    const images = await api(`/api/folders/${enc(id)}/images`);
-    if (state.folderId !== id) return; // switched folder while loading
+    const images = await api(`/api/folders/${enc(id)}/images?sub=${enc(state.sub)}`);
+    if (state.folderId !== id || state.sub !== sub) return; // switched folder while loading
     state.images = sortImages(images);
     renderGrid();
     $("scroller").scrollTop = 0;
   } catch (err) {
+    if (sub) return selectFolder(id, ""); // a remembered subfolder that has gone away
     showEmpty(escapeHtml(err.message));
   }
 }
 
+// Title is a breadcrumb: added folder / sub / folders, each part clickable.
+function renderTitle(folder) {
+  const title = $("folderTitle");
+  if (!folder) {
+    title.textContent = "No folder selected";
+    title.title = "";
+    return;
+  }
+  const parts = state.sub ? state.sub.split("/") : [];
+  const crumbs = [{ name: folder.name, sub: "" }, ...parts.map((name, i) => ({ name, sub: parts.slice(0, i + 1).join("/") }))];
+  title.innerHTML = crumbs.map((c, i) => i === crumbs.length - 1
+    ? `<span>${escapeHtml(c.name)}</span>`
+    : `<button type="button" class="crumb" data-sub="${escapeHtml(c.sub)}">${escapeHtml(c.name)}</button><span class="sep">/</span>`).join("");
+  title.title = state.sub ? `${folder.path}/${state.sub}` : folder.path;
+}
+
+$("folderTitle").addEventListener("click", (e) => {
+  const crumb = e.target.closest(".crumb");
+  if (crumb) selectFolder(state.folderId, crumb.dataset.sub);
+});
+
 async function refresh() {
   if (!state.folderId) return loadFolders();
   const top = $("scroller").scrollTop;
+  for (const key of [...state.children.keys()]) { // rescan this folder's tree too
+    if (key.startsWith(`${state.folderId}|`)) state.children.delete(key);
+  }
+  renderFolderList();
   try {
-    state.images = sortImages(await api(`/api/folders/${enc(state.folderId)}/images`));
+    state.images = sortImages(await api(`/api/folders/${enc(state.folderId)}/images?sub=${enc(state.sub)}`));
     renderGrid();
     $("scroller").scrollTop = top;
     toast(`${state.images.length} images`);
@@ -422,7 +535,7 @@ $("settingsFolders").addEventListener("change", (e) => {
   settingsAction(async () => {
     await api(`/api/folders/${enc(id)}`, { method: "PATCH", body: JSON.stringify({ name }) });
     await reloadFolderList();
-    if (id === state.folderId) $("folderTitle").textContent = name;
+    if (id === state.folderId) renderTitle(state.folders.find((f) => f.id === id));
   });
 });
 $("settingsFolders").addEventListener("keydown", (e) => {

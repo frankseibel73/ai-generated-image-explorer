@@ -1,7 +1,7 @@
 # AI Image Explorer
 
 A self-hosted, dark-themed viewer for folders of AI-generated images. Add folders in **Settings**; they
-appear in a collapsible menu on the left. The right side shows the selected folder as a masonry grid,
+appear in a collapsible menu on the left, with their subfolders as a tree. The right side shows the selected folder as a masonry grid,
 with as many columns as fit and every preview in its true aspect ratio.
 
 - Hover an image and click the icon in its upper-left corner, or double-click it, to open the viewer.
@@ -67,7 +67,8 @@ thumbnails go in `./data`.
 
 - Previews are 480px-wide WebP thumbnails, made on first view and cached in `/data/thumbs`. Delete that
   folder to clear the cache; it is rebuilt as needed. A changed file gets a new thumbnail automatically.
-- Folders are read non-recursively: add a subfolder separately to see its images.
+- Each added folder's subfolders appear as a tree in the menu (expand with the arrow, a double-click, or
+  → / ←). Selecting a folder shows only the images directly inside it, not those in its subfolders.
 - Press the refresh button in the toolbar to pick up new images in the current folder.
 - Supported files: PNG, JPEG, WebP, GIF, BMP.
 
