@@ -1,0 +1,17 @@
+services:
+  explorer:
+    build: .
+    image: ai-image-explorer
+    ports:
+      - "8081:8000"
+    environment:
+      # Owner of the settings / thumbnail cache files in ./data (match your host user).
+      - PUID=1000
+      - PGID=1000
+    volumes:
+      # Settings and the thumbnail cache.
+      - ./data:/data
+      # Your images, read-only. Everything under here can be added as a folder in Settings.
+      # Point IMAGES_DIR at your output folder, e.g. IMAGES_DIR=D:/AI/outputs docker compose up -d
+      - ${IMAGES_DIR:-./images}:/images:ro
+    restart: unless-stopped
