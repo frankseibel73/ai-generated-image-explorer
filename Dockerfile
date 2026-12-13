@@ -1,5 +1,3 @@
-# syntax=docker/dockerfile:1
-#
 # Self-contained deploy: this file is all you need. The app's code is cloned
 # from GitHub at build time and updated with `git pull` on every container start.
 #
