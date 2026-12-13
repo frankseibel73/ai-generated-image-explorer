@@ -53,6 +53,8 @@ if [ "$(id -u)" = "0" ]; then
     chown -R explorer:explorer "$DATA_DIR" \
       || echo "WARNING: couldn't change ownership of $DATA_DIR; saving settings may fail" >&2
   fi
+  # setpriv keeps root's environment: point HOME at the user's own so git doesn't try /root.
+  export HOME=/home/explorer
   exec setpriv --reuid=explorer --regid=explorer --init-groups "$0" "$@"
 fi
 
